@@ -42,7 +42,7 @@ $("#lang").addEventListener("click", () => { const to = NL ? "en" : "nl"; try { 
 
 /* ---------- opening hours ---------- */
 const DAYS = NL ? ["Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag", "Zondag"] : ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const HOUSES = { pijp: { name: "De Pijp", open: [null, null, null, [690, 1200], [690, 1200], [690, 1200], [690, 1140]] }, oost: { name: "Oost", open: Array(7).fill([720, 1200]) } };
+const HOUSES = { pijp: { name: "De Pijp", open: [null, null, null, [750, 1200], [750, 1200], [750, 1200], [750, 1140]] }, oost: { name: "Oost", open: Array(7).fill([720, 1200]) } };
 const hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 function amsNow() {
   const p = new Intl.DateTimeFormat("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: TZ }).formatToParts(new Date());

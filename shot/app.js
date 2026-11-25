@@ -46,7 +46,7 @@ $("#lang").addEventListener("click", () => { const to = NL ? "en" : "nl"; try { 
 
 /* ---------- opening hours (Mon–Thu 08–18, Fri–Sun 09–20) ---------- */
 const DAYS = NL ? ["Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag", "Zondag"] : ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const OPEN = [[480, 1080], [480, 1080], [480, 1080], [480, 1080], [540, 1200], [540, 1200], [540, 1200]];
+const OPEN = [[480, 1080], [480, 1080], [480, 1080], [510, 1080], [480, 1200], [540, 1200], [540, 1200]];
 const hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 function amsNow() {
   const p = new Intl.DateTimeFormat("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: TZ }).formatToParts(new Date());
