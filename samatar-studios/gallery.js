@@ -1335,11 +1335,30 @@
     if (!data) return;
     function section(title) { var s = document.createElement('section'); var h = document.createElement('h2'); h.textContent = title; s.appendChild(h); box.appendChild(s); return s; }
     function list(sec, names) { var ul = document.createElement('ul'); names.forEach(function (n) { var li = document.createElement('li'); li.textContent = n; ul.appendChild(li); }); sec.appendChild(ul); }
-    list(section('portraits'), data.rooms.portraits.map(function (p) { return p.title; }));
-    list(section('brands'), data.rooms.brands.map(function (b) { return b.title; }));
-    var tr = section('travel'), grid = document.createElement('div'); grid.className = 'plain-grid';
-    data.rooms.travel.forEach(function (t, i) { if (!t.src) return; var im = document.createElement('img'); im.src = t.small || t.src; im.alt = 'Travel picture ' + (i + 1); im.loading = 'lazy'; grid.appendChild(im); });
-    tr.appendChild(grid);
+    /* photos where there are photos, names where there are none yet */
+    function grid(sec, items, alt, caption) {
+      var g = document.createElement('div'); g.className = 'plain-grid';
+      items.forEach(function (t, i) {
+        if (!t.src) return;
+        var f = document.createElement('figure'), im = document.createElement('img');
+        im.src = t.small || t.src; im.alt = alt(t, i); im.loading = 'lazy'; f.appendChild(im);
+        if (caption && t.title) { var c = document.createElement('figcaption'); c.textContent = t.title; f.appendChild(c); }
+        g.appendChild(f);
+      });
+      sec.appendChild(g);
+    }
+    function has(items) { return items.some(function (t) { return !!t.src; }); }
+    var po = section('portraits');
+    if (has(data.rooms.portraits)) grid(po, data.rooms.portraits, function (t) { return 'Portrait: ' + t.title; }, true);
+    else list(po, data.rooms.portraits.map(function (p) { return p.title; }));
+    var br = section('brands');
+    if (data.rooms.brands.some(function (b) { return has(b.pictures); })) {
+      data.rooms.brands.forEach(function (b) {
+        var h = document.createElement('h3'); h.textContent = b.title; br.appendChild(h);
+        grid(br, b.pictures, function (t, i) { return b.title + ', picture ' + (i + 1); }, false);
+      });
+    } else list(br, data.rooms.brands.map(function (b) { return b.title; }));
+    grid(section('travel'), data.rooms.travel, function (t, i) { return 'Travel picture ' + (i + 1); }, false);
   }
 
   /* ───────── hanging photos without touching code ─────────

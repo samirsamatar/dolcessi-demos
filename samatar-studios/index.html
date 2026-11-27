@@ -153,6 +153,9 @@ body.focused #caption, body.focused .hint { visibility: hidden; }
 #plain ul { margin: 0; padding: 0; list-style: none; columns: 2 180px; }
 .plain-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .plain-grid img { width: 100%; display: block; }
+.plain-grid figure { margin: 0; }
+.plain-grid figcaption { font-size: 13px; margin-top: 4px; }
+#plain h3 { font-family: var(--text); font-weight: 600; font-size: 15px; margin: 22px 0 8px; }
 body[data-mode="plain"] #stage, body[data-mode="plain"] .bar, body[data-mode="plain"] #grain, body[data-mode="plain"] #veil { display: none; }
 
 @media (prefers-reduced-motion: reduce) { .foot, #panel, #doorUi { animation: none; } #veil { transition-duration: .12s; } #loadbar::after { animation-duration: 2.4s; } }
@@ -237,8 +240,8 @@ body[data-mode="plain"] #stage, body[data-mode="plain"] .bar, body[data-mode="pl
 </main>
 
 <script src="vendor/three.min.js"></script>
-<script src="pictures.js?v=1"></script>
-<script src="gallery.js?v=1"></script>
+<script src="pictures.js?v=2"></script>
+<script src="gallery.js?v=2"></script>
 <script>/* dolcessi-ping: tells Samir when this concept is opened */
 (function(){try{
 var q=new URLSearchParams(location.search);
