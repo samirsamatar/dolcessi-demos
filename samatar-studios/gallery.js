@@ -902,7 +902,7 @@
   }
 
   /* ───────── walking: where the camera is and how it gets there ───────── */
-  var S = { mode: 'boot', sel: 1, room: null, scroll: 0, target: 0, focus: null, focusPic: null, focusAmt: 0, rail: null, lastInput: 0, acc: 0, accT: 0, cool: 0, keys: false, stopNow: -1, busy: false };
+  var S = { mode: 'boot', sel: 1, room: null, scroll: 0, target: 0, focus: null, focusPic: null, focusAmt: 0, rail: null, lastInput: 0, acc: 0, accT: 0, cool: 0, keys: false, stopNow: -1, busy: false, next: null, doorT: 0 };
   var pose = { p: V(0, 1.7, 8), yaw: 0, pitch: 0 };
   var look = { x: 0, y: 0, tx: 0, ty: 0, lead: 0 };
   var shift = { x: 0, y: 0 };
@@ -985,8 +985,18 @@
     loadRoomPrints(room);
     return room;
   }
+  /* The room after this one is built ahead, out of sight, while you stand at the end door: its walls painted, its photos fetched
+     and sent to the graphics card. Then the walk to it has nothing left to wait for. */
+  function prepare(n) {
+    var B = buildRoom(n);
+    B.group.visible = false; B.arriving = true; B.warm();
+    loadRoomPrints(B);
+    return B;
+  }
+  function dropNext() { if (S.next) { S.next.dispose(); S.next = null; } }
   function closeRoom() {
     var room = S.room; if (!room) return;
+    dropNext();
     foyer.doors[room.idx].glow.visible = true;
     room.dispose(); S.room = null; S.focus = S.focusPic = null; S.focusAmt = 0; sharp.length = 0; up.length = 0;
     ui.panel(null);
@@ -1047,7 +1057,7 @@
   }
   /* At the end of a room you stand facing its door. Next room is one unbroken walk: straight on through that door,
      round through the foyer in a half circle to the next door as it swings open, in, past the title wall, to the first picture.
-     Rooms share the same ground, so only one can stand at a time. The next one is built out of sight before the first step,
+     Rooms share the same ground, so only one can be seen at a time. The next one stands ready out of sight (see prepare),
      and the two change places just after you step into the foyer, when every door is behind your back. */
   function nextRoom() {
     var A = S.room;
@@ -1055,9 +1065,9 @@
     var n = (A.idx + 1) % 3, xa = FOY.doorX[A.idx], xb = FOY.doorX[n], dir = xb > xa ? 1 : -1, r = Math.abs(xb - xa) / 2, z0 = -FOY.D + 1.6, PI = Math.PI;   // z0: how far into the foyer the turn begins and ends, so you meet the next door head on
     unfocus();
     while (sharp.length) dull(sharp[0]);
-    var B = buildRoom(n);
-    B.poses = B.stops.map(stopPose); B.group.visible = false; B.arriving = true; B.warm();
-    loadRoomPrints(B);
+    var B = S.next && S.next.idx === n && !S.next.dead ? S.next : prepare(n);      // ready and waiting, unless you were quicker than the builders
+    S.next = null;
+    B.poses = B.stops.map(stopPose);
     var turn = r < 2 ? 1.25 : 0.85;                       // the tight turn to the door next to yours is walked a little slower than the wide one across the foyer
     var first = copyPose(B.poses[0]); first.pace = first.p.distanceTo(B.inside.p) > 6 ? 0.7 : 0.8;   // and the last stretch, along the room to its first picture, a little quicker
     function arc(deg) { var t = deg * PI / 180; return { p: V(xa + dir * r * (1 - Math.cos(t)), EYE, z0 + r * Math.sin(t)), yaw: 0, pitch: 0.03, pace: turn }; }
@@ -1175,6 +1185,11 @@
       pose.p.lerp(want.p, a); pose.yaw = angLerp(pose.yaw, want.yaw, a); pose.pitch = lerp(pose.pitch, want.pitch, a);
       var sn = Math.round(S.scroll);
       if (sn !== S.stopNow) { S.stopNow = sn; ui.caption(); }
+      /* half a second at the end door and the next room starts to get ready; walk back into the room and it is let go again */
+      var endDoor = room.stops[sn] && room.stops[sn].door && Math.abs(S.scroll - sn) < 0.08 && !S.focus;
+      S.doorT = endDoor ? (S.doorT || 0) + dt : 0;
+      if (endDoor && S.doorT > 0.5 && !S.next) S.next = prepare((room.idx + 1) % 3);
+      else if (S.next && sn < room.stops.length - 2) dropNext();
     }
 
     S.focusAmt = damp(S.focusAmt, S.focus ? 1 : 0, 4.5, dt);
@@ -1679,7 +1694,7 @@
     requestAnimationFrame(tick);
   }
   window.__gallery = {
-    state: function () { return { warm: warmQ.length, mode: S.mode, room: S.room && S.room.id, scroll: S.scroll, target: S.target, focus: S.focus && S.focus.key, rail: !!S.rail, dur: S.rail ? +S.rail.dur.toFixed(2) : 0, busy: S.busy, loading: S.room ? S.room.loading : 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, fps: Math.round(fps.v), px: renderer.getPixelRatio(), sharp: sharp.map(function (p) { return p.key + ':' + (p.big && p.big.image ? p.big.image.width : 0) + (p.sharpOn ? '*' : ''); }) }; },
+    state: function () { return { warm: warmQ.length, next: S.next ? S.next.id + ':' + S.next.loading : null, mode: S.mode, room: S.room && S.room.id, scroll: S.scroll, target: S.target, focus: S.focus && S.focus.key, rail: !!S.rail, dur: S.rail ? +S.rail.dur.toFixed(2) : 0, busy: S.busy, loading: S.room ? S.room.loading : 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, fps: Math.round(fps.v), px: renderer.getPixelRatio(), sharp: sharp.map(function (p) { return p.key + ':' + (p.big && p.big.image ? p.big.image.width : 0) + (p.sharpOn ? '*' : ''); }) }; },
     skip: function () { if (S.rail) S.rail.t = 0.9999; },
     room: goRoom, enter: enterGallery, foyer: goFoyer, street: goStreet, next: nextRoom,
     stop: function (i) { unfocus(); S.target = S.scroll = i; S.lastInput = performance.now(); if (S.room && i === Math.round(i)) pose = copyPose(S.room.poses[i]); },
