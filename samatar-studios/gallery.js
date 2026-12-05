@@ -661,7 +661,7 @@
         t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
         pic.lite = lite;
         setPrint(room, pic, t, true, false);
-        if (!room.group.visible) warmQ.push([room, t]);
+        warm(room, t);
       };
     }
     function fail() { done(); if (!room.dead && pic.srcNow === src) showPoster(room, pic); }
@@ -669,6 +669,12 @@
     else loader.load(src, ok(false), undefined, fail);
   }
   function loadRoomPrints(room) { room.pics.forEach(function (p) { loadPrint(room, p); }); }
+  /* A photo costs a moment when it first goes to the graphics card. Left alone that happens the instant it first comes into view,
+     often a wall of them at once, mid-walk. So each one is unpacked off to the side and then handed over in turn, one a frame. */
+  function warm(room, t) {
+    var im = t.image, go = function () { if (!room.dead) warmQ.push([room, t]); };
+    if (im && im.decode) im.decode().then(go, go); else go();
+  }
 
   /* The frame you step up to gets the sharpest file there is: the large copy where the list has one,
      otherwise, on a phone, the full photo in place of the light room copy.
@@ -1210,7 +1216,8 @@
     else if (camera.view) camera.clearViewOffset();
 
     if (hover.dirty) { hover.dirty = false; doHover(); }
-    for (var wq = 0; wq < 2 && warmQ.length; wq++) { var wt = warmQ.shift(); if (!wt[0].dead) renderer.initTexture(wt[1]); }
+    while (warmQ.length && warmQ[0][0].dead) warmQ.shift();
+    if (warmQ.length && raw < Math.max(0.05, 1.6 / fps.v)) renderer.initTexture(warmQ.shift()[1]);   // one a frame, and not right after a frame that ran long
     renderer.render(scene, camera);
 
     /* a phone draws at its full sharpness; one that cannot keep up at that goes back to the lighter picture */
@@ -1672,7 +1679,7 @@
     requestAnimationFrame(tick);
   }
   window.__gallery = {
-    state: function () { return { mode: S.mode, room: S.room && S.room.id, scroll: S.scroll, target: S.target, focus: S.focus && S.focus.key, rail: !!S.rail, dur: S.rail ? +S.rail.dur.toFixed(2) : 0, busy: S.busy, loading: S.room ? S.room.loading : 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, fps: Math.round(fps.v), px: renderer.getPixelRatio(), sharp: sharp.map(function (p) { return p.key + ':' + (p.big && p.big.image ? p.big.image.width : 0) + (p.sharpOn ? '*' : ''); }) }; },
+    state: function () { return { warm: warmQ.length, mode: S.mode, room: S.room && S.room.id, scroll: S.scroll, target: S.target, focus: S.focus && S.focus.key, rail: !!S.rail, dur: S.rail ? +S.rail.dur.toFixed(2) : 0, busy: S.busy, loading: S.room ? S.room.loading : 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, fps: Math.round(fps.v), px: renderer.getPixelRatio(), sharp: sharp.map(function (p) { return p.key + ':' + (p.big && p.big.image ? p.big.image.width : 0) + (p.sharpOn ? '*' : ''); }) }; },
     skip: function () { if (S.rail) S.rail.t = 0.9999; },
     room: goRoom, enter: enterGallery, foyer: goFoyer, street: goStreet, next: nextRoom,
     stop: function (i) { unfocus(); S.target = S.scroll = i; S.lastInput = performance.now(); if (S.room && i === Math.round(i)) pose = copyPose(S.room.poses[i]); },
