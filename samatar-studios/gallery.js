@@ -599,6 +599,8 @@
           p.rm.uniforms.uLight.value = l; p.rm.uniforms.uFade.value = p.fade;
         });
       },
+      /* send what is painted (walls, floor, labels) to the graphics card now, while the room is still out of sight */
+      warm: function () { trash.forEach(function (o) { if (o && o.isTexture) renderer.initTexture(o); }); },
       dispose: function () {
         room.dead = true;
         scene.remove(g);
@@ -659,6 +661,7 @@
         t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
         pic.lite = lite;
         setPrint(room, pic, t, true, false);
+        if (!room.group.visible) warmQ.push([room, t]);
       };
     }
     function fail() { done(); if (!room.dead && pic.srcNow === src) showPoster(room, pic); }
@@ -670,7 +673,7 @@
   /* The frame you step up to gets the sharpest file there is: the large copy where the list has one,
      otherwise, on a phone, the full photo in place of the light room copy.
      `sharp` holds the few that are loaded; `up` the one or two that show theirs (the one in front, and the one you just left). */
-  var sharp = [], up = [];
+  var sharp = [], up = [], warmQ = [];
   function sharpSource(pic) {
     if (store.hung[pic.key] || !pic.item.src) return '';
     var lite = pic.lite == null ? !!(view.small && pic.item.small) : pic.lite;
@@ -904,31 +907,61 @@
   function copyPose(a) { return { p: a.p.clone(), yaw: a.yaw, pitch: a.pitch }; }
   function setMode(m) { S.mode = m; ui.mode(); }
 
-  /* a rail is a camera move through key poses; key times follow the distance walked.
-     opt.ease shapes the pace (default: ease in and out); opt.veilAt is how far along the screen starts to go dark. */
-  function easeAway(t) { t = clamp(t, 0, 1); return 1.5 * t * t - 0.5 * t * t * t; }      // starts from rest, ends at walking pace
-  function easeArrive(t) { t = clamp(t, 0, 1); return 1.5 * t - 0.5 * t * t * t; }       // starts at walking pace, comes to rest
+  /* a rail is a camera move through key poses; key times follow the distance walked (a key's `pace` stretches the stretch that ends at it).
+     opt.ease shapes the pace of the whole move (default: ease in and out). opt.step runs every frame of the move.
+     opt.follow = [a, b, far]: from key a to key b the walk flows. The pace changes smoothly from one stretch to the next,
+     and you look at the spot `far` metres ahead on your path, the way a person looks into a turn before walking it. */
+  function easeWalk(t) {            // up to pace, a steady walk, down to rest
+    t = clamp(t, 0, 1);
+    var a = 0.12, b = 0.2, v = 1 / (1 - (a + b) / 2), q = 1 - t;
+    return t < a ? v * t * t / (2 * a) : t > 1 - b ? 1 - v * q * q / (2 * b) : v * (t - a / 2);
+  }
   function startRail(keys, speed, minDur, done, opt) {
-    var len = [0], total = 0, i;
+    var len = [0], total = 0, i, fol = opt && opt.follow;
     for (i = 1; i < keys.length; i++) {
-      total += Math.max(0.6, keys[i].p.distanceTo(keys[i - 1].p)) + Math.abs(angDiff(keys[i - 1].yaw, keys[i].yaw)) * 1.1 + (keys[i].wait || 0);
+      total += Math.max(0.6, keys[i].p.distanceTo(keys[i - 1].p)) * (keys[i].pace || 1) + (fol && i > fol[0] && i <= fol[1] ? 0 : Math.abs(angDiff(keys[i - 1].yaw, keys[i].yaw)) * 1.1) + (keys[i].wait || 0);
       len.push(total);
     }
     keys.forEach(function (k, j) { k.t = len[j] / total; });
     S.rail = {
       keys: keys, curve: new THREE.CatmullRomCurve3(keys.map(function (k) { return k.p; }), false, 'centripetal'),
       dur: REDUCED ? 0.01 : Math.max(minDur, isFinite(total) ? total / speed : minDur), t: 0, done: done, hurry: 1,
-      ease: (opt && opt.ease) || easeIO, veilAt: opt && opt.veilAt
+      ease: (opt && opt.ease) || easeIO, follow: fol, step: opt && opt.step, gaze: opt && opt.gaze
     };
     if (REDUCED) ui.blink();
   }
   function sampleRail(r, e) {
     var k = r.keys, i = 0;
     while (i < k.length - 2 && e > k[i + 1].t) i++;
-    var f = clamp((e - k[i].t) / Math.max(1e-6, k[i + 1].t - k[i].t), 0, 1), sf = smooth(f);
-    pose.p.copy(r.curve.getPoint((i + f) / (k.length - 1)));
-    pose.yaw = angLerp(k[i].yaw, k[i + 1].yaw, sf);
+    var h = Math.max(1e-6, k[i + 1].t - k[i].t), f = clamp((e - k[i].t) / h, 0, 1), sf = smooth(f), n = k.length - 1, g = f;
+    if (r.follow) {              // the pace carries over each key instead of changing step there
+      var m0 = paceAt(k, i), m1 = paceAt(k, i + 1), f2 = f * f, f3 = f2 * f;
+      g = (f3 - 2 * f2 + f) * h * m0 + (3 * f2 - 2 * f3) + (f3 - f2) * h * m1;
+    }
+    var u = (i + g) / n;
+    pose.p.copy(r.curve.getPoint(u));
+    if (r.follow && i >= r.follow[0] && i < r.follow[1]) {
+      var far = lookAhead(r, u); pose.yaw = Math.atan2(-(far.x - pose.p.x), -(far.z - pose.p.z));
+      if (r.gaze) pose.yaw = r.gaze(pose.yaw);
+    } else pose.yaw = angLerp(k[i].yaw, k[i + 1].yaw, sf);
     pose.pitch = lerp(k[i].pitch, k[i + 1].pitch, sf);
+  }
+  /* how fast the walk passes key j, in keys per unit of time: the harmonic mean of the two stretches that meet there */
+  function paceAt(k, j) {
+    var a = j > 0 ? 1 / Math.max(1e-6, k[j].t - k[j - 1].t) : 0, b = j < k.length - 1 ? 1 / Math.max(1e-6, k[j + 1].t - k[j].t) : 0;
+    return !a ? b : !b ? a : 2 * a * b / (a + b);
+  }
+  /* the spot on the path a set distance ahead of the camera; past the end of the flowing stretch it runs straight on */
+  function lookAhead(r, u) {
+    var n = r.keys.length - 1, end = r.follow[1] / n, dist = r.follow[2] || 2, a = pose.p, da = 0, b, db, uu = u;
+    for (var j = 0; j < 80; j++) {
+      uu = Math.min(end, uu + 0.02);
+      b = r.curve.getPoint(uu); db = b.distanceTo(pose.p);
+      if (db >= dist) return a.clone().lerp(b, (dist - da) / Math.max(1e-6, db - da));
+      if (uu >= end) return b.addScaledVector(r.curve.getTangent(end), dist - db);
+      a = b; da = db;
+    }
+    return b;
   }
 
   function enterGallery() {
@@ -953,16 +986,10 @@
     ui.panel(null);
   }
 
-  /* through: you come straight out of the room before, so the walk starts in this room's doorway, already moving */
-  function walkIn(idx, through) {
+  function walkIn(idx) {
     var xk = FOY.doorX[idx], room = openRoom(idx);
-    foyer.doors.forEach(function (d, k) { d.target = k === idx ? Math.PI / 2 : 0; if (through) d.angle = d.target; });
+    foyer.doors.forEach(function (d, k) { d.target = k === idx ? Math.PI / 2 : 0; });
     setMode('entering');
-    if (through) {
-      pose = { p: room.origin.clone().add(V(0, EYE, 0.3)), yaw: 0, pitch: 0 }; gait.last.copy(pose.p);
-      startRail([copyPose(pose), { p: room.inside.p.clone(), yaw: 0, pitch: room.inside.pitch, wait: 1.6 }, copyPose(room.poses[0])], 3.6, 3.6, function () { setMode('room'); }, { ease: easeArrive });
-      return;
-    }
     startRail([
       copyPose(pose),
       { p: V(xk, EYE, -FOY.D + 2.9), yaw: 0, pitch: 0.03 },
@@ -1012,23 +1039,60 @@
     if (S.mode === 'intro') enterGallery();
     else if (S.room) walkOut();
   }
-  /* At the end of a room you stand facing its door. Next room: walk straight on through it;
-     the screen goes dark in the doorway and you come out walking into the next room. */
+  /* At the end of a room you stand facing its door. Next room is one unbroken walk: straight on through that door,
+     round through the foyer in a half circle to the next door as it swings open, in, past the title wall, to the first picture.
+     Rooms share the same ground, so only one can stand at a time. The next one is built out of sight before the first step,
+     and the two change places just after you step into the foyer, when every door is behind your back. */
   function nextRoom() {
-    var room = S.room;
-    if (!room || S.rail || S.busy) return;
-    var n = (room.idx + 1) % 3, o = room.origin, veil = $('veil');
+    var A = S.room;
+    if (!A || S.rail || S.busy) return;
+    var n = (A.idx + 1) % 3, xa = FOY.doorX[A.idx], xb = FOY.doorX[n], dir = xb > xa ? 1 : -1, r = Math.abs(xb - xa) / 2, z0 = -FOY.D + 1.6, PI = Math.PI;   // z0: how far into the foyer the turn begins and ends, so you meet the next door head on
     unfocus();
+    while (sharp.length) dull(sharp[0]);
+    var B = buildRoom(n);
+    B.poses = B.stops.map(stopPose); B.group.visible = false; B.arriving = true; B.warm();
+    loadRoomPrints(B);
+    var turn = r < 2 ? 1.25 : 0.85;                       // the tight turn to the door next to yours is walked a little slower than the wide one across the foyer
+    var first = copyPose(B.poses[0]); first.pace = first.p.distanceTo(B.inside.p) > 6 ? 0.7 : 0.8;   // and the last stretch, along the room to its first picture, a little quicker
+    function arc(deg) { var t = deg * PI / 180; return { p: V(xa + dir * r * (1 - Math.cos(t)), EYE, z0 + r * Math.sin(t)), yaw: 0, pitch: 0.03, pace: turn }; }
+    var swapped = false, opened = false;
+    function swap() {
+      swapped = true;
+      foyer.doors[A.idx].target = 0;                      // the door you came through falls shut behind you
+      closeRoom();
+      S.room = B; S.sel = n; S.scroll = S.target = 0; S.stopNow = -1; gait.prevScroll = 0;
+      B.group.visible = true; foyer.doors[n].glow.visible = false;
+      ui.loading();
+    }
+    function open() { opened = true; foyer.doors[n].target = PI / 2; }
     setMode('through');
-    startRail([copyPose(pose), { p: V(o.x, EYE, o.z - 2.0), yaw: Math.PI, pitch: 0 }, { p: V(o.x, EYE, o.z - 0.2), yaw: Math.PI, pitch: 0 }], 2.2, 1.7, function () {
-      var since = performance.now() - (S.veilT || 0), lift = function () { veil.classList.remove('on'); };
-      veil.classList.add('on'); S.busy = true;
-      setTimeout(function () {                                   // only once the screen is fully dark
-        S.busy = false;
-        try { foyer.doors.forEach(function (d) { d.angle = d.target = 0; }); closeRoom(); walkIn(n, true); }
-        finally { requestAnimationFrame(function () { requestAnimationFrame(lift); }); setTimeout(lift, 500); }
-      }, REDUCED ? 30 : clamp(300 - since, 40, 300));
-    }, { ease: easeAway, veilAt: 0.8 });
+    startRail([
+      copyPose(pose),
+      { p: V(xa, EYE, A.origin.z - 2.0), yaw: PI, pitch: 0 },
+      { p: V(xa, EYE, z0), yaw: PI, pitch: 0.02, pace: 0.9 },
+      arc(45), arc(90), arc(135),
+      { p: V(xb, EYE, z0), yaw: 0, pitch: 0.02, pace: turn },
+      copyPose(B.threshold),
+      { p: B.inside.p.clone(), yaw: 0, pitch: B.inside.pitch, wait: 1.3 },
+      first
+    ], 3.1, 6, function () {
+      if (!swapped) swap();
+      if (!opened) open();
+      B.arriving = false; B.lit = true;
+      setMode('room');
+    }, {
+      ease: easeWalk, follow: [1, 7, Math.min(1.5 * r, 3.2)],
+      /* in the second half of the turn the eyes go to the door you are walking to */
+      gaze: function (yaw) {
+        var w = smooth((dir * (pose.p.x - xa) / (2 * r) - 0.4) / 0.4);
+        return w > 0 ? angLerp(yaw, Math.atan2(-(xb - pose.p.x), -(-FOY.D - 1.5 - pose.p.z)), w) : yaw;
+      },
+      step: function () {
+        if (!swapped && pose.p.z > -FOY.D + 0.3) swap();
+        if (swapped && !opened && Math.abs(pose.p.x - xb) < 2.2) open();     // coming round to it: the next door opens, so it is swinging as it comes into view
+        if (opened && !B.lit && Math.abs(pose.p.x - xb) < 0.6) B.lit = true;   // and its lights come up as you walk towards it
+      }
+    });
   }
   /* the name top left: back out to the front door */
   function goStreet() {
@@ -1089,8 +1153,10 @@
       var r = S.rail; r.hurry = damp(r.hurry, 1, 1.2, dt);
       r.t += dt / r.dur * r.hurry;
       sampleRail(r, r.ease(Math.min(1, r.t)));
-      if (r.veilAt && !r.veiled && r.t >= r.veilAt) { r.veiled = true; S.veilT = now; $('veil').classList.add('on'); }
+      if (r.follow && !REDUCED) { r.yaw = r.yaw == null ? pose.yaw : angLerp(r.yaw, pose.yaw, 1 - Math.exp(-9 * dt * r.hurry)); pose.yaw = r.yaw; }   // the head eases into each turn
+      if (r.step) r.step();
       if (r.t >= 1) { S.rail = null; if (r.done) r.done(); }
+      room = S.room;                                   // a walk into the next room changes rooms on the way
     } else if (S.mode === 'intro' || S.mode === 'foyer') {
       var tp = S.mode === 'intro' ? introPose() : foyerPose(S.sel);
       a = 1 - Math.exp(-4 * dt);
@@ -1109,7 +1175,7 @@
     if (!S.focus && S.focusAmt < 0.01) S.focusPic = null;
     sharpTick();
     if (room) {
-      var lit = S.mode === 'leaving' || S.mode === 'through' ? 0.25 : (S.mode === 'entering' && S.rail && S.rail.t < 0.3) ? 0 : 1;
+      var lit = S.mode === 'leaving' ? 0.25 : S.mode === 'through' ? (room.arriving ? (room.lit ? 1 : 0) : 0.25) : (S.mode === 'entering' && S.rail && S.rail.t < 0.3) ? 0 : 1;
       room.light = damp(room.light, lit, 1.5, dt);
       room.pics.forEach(function (p) { if (p.tex && p.fade < 1) p.fade = Math.min(1, p.fade + dt * 1.5); });
       room.setLight(0.14 + 0.86 * smooth(room.light), S.focusPic, smooth(S.focusAmt), hover.pic);
@@ -1144,6 +1210,7 @@
     else if (camera.view) camera.clearViewOffset();
 
     if (hover.dirty) { hover.dirty = false; doHover(); }
+    for (var wq = 0; wq < 2 && warmQ.length; wq++) { var wt = warmQ.shift(); if (!wt[0].dead) renderer.initTexture(wt[1]); }
     renderer.render(scene, camera);
 
     /* a phone draws at its full sharpness; one that cannot keep up at that goes back to the lighter picture */
@@ -1605,7 +1672,7 @@
     requestAnimationFrame(tick);
   }
   window.__gallery = {
-    state: function () { return { mode: S.mode, room: S.room && S.room.id, scroll: S.scroll, target: S.target, focus: S.focus && S.focus.key, rail: !!S.rail, busy: S.busy, loading: S.room ? S.room.loading : 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, fps: Math.round(fps.v), px: renderer.getPixelRatio(), sharp: sharp.map(function (p) { return p.key + ':' + (p.big && p.big.image ? p.big.image.width : 0) + (p.sharpOn ? '*' : ''); }) }; },
+    state: function () { return { mode: S.mode, room: S.room && S.room.id, scroll: S.scroll, target: S.target, focus: S.focus && S.focus.key, rail: !!S.rail, dur: S.rail ? +S.rail.dur.toFixed(2) : 0, busy: S.busy, loading: S.room ? S.room.loading : 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, fps: Math.round(fps.v), px: renderer.getPixelRatio(), sharp: sharp.map(function (p) { return p.key + ':' + (p.big && p.big.image ? p.big.image.width : 0) + (p.sharpOn ? '*' : ''); }) }; },
     skip: function () { if (S.rail) S.rail.t = 0.9999; },
     room: goRoom, enter: enterGallery, foyer: goFoyer, street: goStreet, next: nextRoom,
     stop: function (i) { unfocus(); S.target = S.scroll = i; S.lastInput = performance.now(); if (S.room && i === Math.round(i)) pose = copyPose(S.room.poses[i]); },
