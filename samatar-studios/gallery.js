@@ -1478,12 +1478,16 @@
   }
   if (FRAMED) window.addEventListener('message', function (e) {
     var d = e.data;
-    if (d && d.samatar === 'go' && /^#(foyer|portraits|brands|travel)$/.test(d.hash)) location.hash = d.hash;
+    if (d && d.samatar === 'go' && /^#(foyer|portraits|brands|travel|contact)$/.test(d.hash)) location.hash = d.hash;
   });
   function route() {
     var name = (location.hash || '').replace('#', ''), idx = ROOM_IDS.indexOf(name);
     if (idx >= 0) goRoom(idx);
     else if (name === 'foyer' && S.mode === 'intro') enterGallery();
+    else if (name === 'contact') {           /* a link to the contact details: the card opens where you are, and the address goes back to that place */
+      $('contact').hidden = false;
+      setHash(S.mode === 'intro' ? '' : S.room ? S.room.id : 'foyer');
+    }
   }
 
   /* after a button has done its job, the keys go back to walking */

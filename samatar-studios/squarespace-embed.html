@@ -1,6 +1,10 @@
-<!-- Samatar Studios: the 3D gallery, full screen on this page.
-     Where this goes: Squarespace > Pages > (the Gallery page) > settings > Advanced > Page Header Code Injection.
-     To take the gallery off the site: set another page as the homepage, or delete this code.
+<!-- Samatar Studios: the 3D gallery, full screen.
+     Where this is: Squarespace > Settings > Developer tools > Code injection > Header. One copy, for the whole site.
+     It shows the gallery on the home page and on the old addresses listed in PAGES below. Every other page is left alone.
+     PAGES: the address on the left opens the gallery at the place on the right
+            ('' is the front door; foyer, portraits, brands, travel; contact is the front door with the contact card open).
+     To give an old page back: take its line out of PAGES.
+     To take the gallery off the site: delete this code and set "Work" as the homepage again.
      The gallery itself (pictures, names, contact details) lives at the address in SRC below. -->
 <style>
   html.samatar-gallery, html.samatar-gallery body { height: 100%; margin: 0 !important; overflow: hidden !important; background: #050102 !important; }
@@ -9,13 +13,28 @@
 </style>
 <script>
 (function () {
-  if (window.top !== window.self) return;      /* inside the Squarespace editor this stays a normal page you can edit */
+  if (window.top !== window.self) return;      /* inside the Squarespace editor every page stays a normal page you can edit */
+  var PAGES = {
+    '/': '',
+    '/gallery': '',
+    '/work': 'foyer',
+    '/work/portraits': 'portraits',
+    '/work/brands': 'brands',
+    '/work/travel': 'travel',
+    '/contact': 'contact'
+  };
+  var path = location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  if (!PAGES.hasOwnProperty(path) || window.samatarGallery) return;
+  window.samatarGallery = true;
   var SRC = 'https://concept.dolcessi.com/samatar-studios/?site=1', HOME = 'https://concept.dolcessi.com';
-  var rooms = /^#(foyer|portraits|brands|travel)$/;
+  var rooms = /^#(foyer|portraits|brands|travel)$/, places = /^#(foyer|portraits|brands|travel|contact)$/;
+  var start = places.test(location.hash) ? location.hash : PAGES[path] ? '#' + PAGES[path] : '';
+  /* an old address becomes the home page's address for that room, without loading anything twice */
+  if (path !== '/') try { history.replaceState(null, '', '/' + location.search + (rooms.test(start) ? start : '')); } catch (x) {}
   document.documentElement.classList.add('samatar-gallery');
   var frame = document.createElement('iframe');
   frame.id = 'samatar-gallery'; frame.title = 'Samatar Studios gallery'; frame.setAttribute('allow', 'fullscreen');
-  frame.src = SRC + (rooms.test(location.hash) ? location.hash : '');
+  frame.src = SRC + start;
   frame.addEventListener('load', function () { try { frame.contentWindow.focus(); } catch (e) {} });
   function mount() { document.body.appendChild(frame); }
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
@@ -27,7 +46,7 @@
     try { history.replaceState(null, '', h || location.pathname + location.search); } catch (x) {}
   });
   window.addEventListener('hashchange', function () {
-    if (rooms.test(location.hash)) frame.contentWindow.postMessage({ samatar: 'go', hash: location.hash }, HOME);
+    if (places.test(location.hash)) frame.contentWindow.postMessage({ samatar: 'go', hash: location.hash }, HOME);
   });
 })();
 </script>
