@@ -261,11 +261,12 @@ body[data-mode="plain"] #stage, body[data-mode="plain"] .bar, body[data-mode="pl
 
 <script src="vendor/three.min.js"></script>
 <script src="pictures.js?v=3"></script>
-<script src="gallery.js?v=6"></script>
+<script src="gallery.js?v=7"></script>
 <script>/* dolcessi-ping: tells Samir when this concept is opened */
 (function(){try{
 var q=new URLSearchParams(location.search);
 if(q.has("me")){localStorage.setItem("dolcessi_me","1");}
+if(q.has("site")||window.top!==window.self)return;/* shown on the studio's own site: a visitor there is not a concept view */
 if(localStorage.getItem("dolcessi_me")||navigator.webdriver)return;
 var slug=location.pathname.split("/")[1];if(!slug)return;
 if(sessionStorage.getItem("dp_"+slug))return;sessionStorage.setItem("dp_"+slug,"1");

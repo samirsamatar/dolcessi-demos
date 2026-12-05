@@ -1469,9 +1469,17 @@
     say: function (msg) { var t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(ui.sayT); ui.sayT = setTimeout(function () { t.hidden = true; }, 4200); }
   };
 
+  /* Shown full screen inside the studio's own site (samatarstudios.com loads this page in a frame, with ?site in the address):
+     tell that page which room you are in, so its address can follow, and take a room from it when its address changes. */
+  var FRAMED = window.parent !== window && /[?&]site\b/.test(location.search);
   function setHash(name) {
     try { if (location.hash.replace('#', '') !== name) history.replaceState(null, '', name ? '#' + name : location.pathname + location.search); } catch (e) {}
+    if (FRAMED) try { window.parent.postMessage({ samatar: 'hash', hash: name }, '*'); } catch (e) {}
   }
+  if (FRAMED) window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (d && d.samatar === 'go' && /^#(foyer|portraits|brands|travel)$/.test(d.hash)) location.hash = d.hash;
+  });
   function route() {
     var name = (location.hash || '').replace('#', ''), idx = ROOM_IDS.indexOf(name);
     if (idx >= 0) goRoom(idx);

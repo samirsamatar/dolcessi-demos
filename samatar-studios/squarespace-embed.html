@@ -1,0 +1,33 @@
+<!-- Samatar Studios: the 3D gallery, full screen on this page.
+     Where this goes: Squarespace > Pages > (the Gallery page) > settings > Advanced > Page Header Code Injection.
+     To take the gallery off the site: set another page as the homepage, or delete this code.
+     The gallery itself (pictures, names, contact details) lives at the address in SRC below. -->
+<style>
+  html.samatar-gallery, html.samatar-gallery body { height: 100%; margin: 0 !important; overflow: hidden !important; background: #050102 !important; }
+  html.samatar-gallery #siteWrapper { display: none !important; }
+  #samatar-gallery { position: fixed; top: 0; left: 0; width: 100%; height: 100%; height: 100dvh; border: 0; z-index: 1000; background: #050102; }
+</style>
+<script>
+(function () {
+  if (window.top !== window.self) return;      /* inside the Squarespace editor this stays a normal page you can edit */
+  var SRC = 'https://concept.dolcessi.com/samatar-studios/?site=1', HOME = 'https://concept.dolcessi.com';
+  var rooms = /^#(foyer|portraits|brands|travel)$/;
+  document.documentElement.classList.add('samatar-gallery');
+  var frame = document.createElement('iframe');
+  frame.id = 'samatar-gallery'; frame.title = 'Samatar Studios gallery'; frame.setAttribute('allow', 'fullscreen');
+  frame.src = SRC + (rooms.test(location.hash) ? location.hash : '');
+  frame.addEventListener('load', function () { try { frame.contentWindow.focus(); } catch (e) {} });
+  function mount() { document.body.appendChild(frame); }
+  if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+  /* this page's address follows the room you are in, so a copied link opens that room */
+  window.addEventListener('message', function (e) {
+    if (e.origin !== HOME || !e.data || e.data.samatar !== 'hash') return;
+    var h = e.data.hash ? '#' + e.data.hash : '';
+    if (h && !rooms.test(h)) return;
+    try { history.replaceState(null, '', h || location.pathname + location.search); } catch (x) {}
+  });
+  window.addEventListener('hashchange', function () {
+    if (rooms.test(location.hash)) frame.contentWindow.postMessage({ samatar: 'go', hash: location.hash }, HOME);
+  });
+})();
+</script>
