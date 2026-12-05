@@ -1,6 +1,6 @@
 /* Samatar Studios · the gallery walk.
    Needs three.js (global THREE) and pictures.js (window.SAMATAR).
-   Built from src/*.js by build.sh — edit the sources, not this file. */
+   This file is the source: edit it directly. */
 (function () {
   'use strict';
 
@@ -228,13 +228,14 @@
   }
 
   /* ───────── picture materials ─────────
-     The print itself: shown at its true colours, a touch brighter where the lamp hits. */
+     The print itself: shown at its true colours, a touch brighter where the lamp hits.
+     uEven takes the lamp's falloff away, so the picture you step up to is lit evenly from top to bottom. */
   var PHOTO_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
   var PHOTO_FS = [
-    'uniform sampler2D map; uniform float uLight; uniform float uFade; uniform vec2 uScale; uniform vec2 uOffset; varying vec2 vUv;',
+    'uniform sampler2D map; uniform float uLight; uniform float uFade; uniform float uEven; uniform vec2 uScale; uniform vec2 uOffset; varying vec2 vUv;',
     'void main(){',
-    '  vec3 c = texture2D(map, vUv * uScale + uOffset).rgb;',
-    '  float g = mix(0.82, 1.0, smoothstep(0.0, 0.85, vUv.y));',
+    '  vec3 c = texture2D(map, vUv * uScale + uOffset, -0.5).rgb;',
+    '  float g = mix(mix(0.82, 1.0, smoothstep(0.0, 0.85, vUv.y)), 1.0, uEven);',
     '  c = mix(vec3(0.012, 0.004, 0.006), c, uFade) * g * uLight;',
     '  gl_FragColor = vec4(c, 1.0);',
     '  #include <colorspace_fragment>',
@@ -242,7 +243,7 @@
   ].join('\n');
   function photoMaterial(t) {
     return new THREE.ShaderMaterial({
-      uniforms: { map: { value: t }, uLight: { value: 1 }, uFade: { value: 1 }, uScale: { value: new THREE.Vector2(1, 1) }, uOffset: { value: new THREE.Vector2(0, 0) } },
+      uniforms: { map: { value: t }, uLight: { value: 1 }, uFade: { value: 1 }, uEven: { value: 0 }, uScale: { value: new THREE.Vector2(1, 1) }, uOffset: { value: new THREE.Vector2(0, 0) } },
       vertexShader: PHOTO_VS, fragmentShader: PHOTO_FS
     });
   }
@@ -308,8 +309,7 @@
     lines.forEach(function (l, i) { x.fillText(l, m - size * 0.03, y + i * size * 0.98); });
     x.fillRect(m, H - m - W * 0.062, W - m * 2, 2);
     x.font = '500 ' + Math.round(W * 0.03) + 'px ' + FONT.mono;
-    var code = fileCode(pic.item.file);
-    x.fillText(code || pic.roomTitle, m, H - m);
+    x.fillText(pic.roomTitle, m, H - m);
     x.font = 'italic 400 ' + Math.round(W * 0.034) + 'px ' + FONT.text;
     x.textAlign = 'right'; x.fillText(pic.sub, W - m, H - m); x.textAlign = 'left';
     return c;
@@ -320,13 +320,11 @@
     x.fillStyle = '#efe8dc'; x.fillRect(0, 0, 400, 224);
     x.fillStyle = INK; x.textBaseline = 'alphabetic';
     var s = fitFont(x, '600', FONT.text, pic.title, 344, 40, 22);
-    x.fillText(pic.title, 28, 30 + s);
+    x.fillText(pic.title, 28, 48 + s);
     x.font = 'italic 400 24px ' + FONT.text;
-    x.fillText(pic.roomTitle + ', ' + pic.counter.replace('/', ' of '), 28, 112);
+    x.fillText(pic.roomTitle + ', ' + pic.counter.replace('/', ' of '), 28, 130);
     x.font = '400 22px ' + FONT.text;
-    x.fillText('Samatar Studios', 28, 148);
-    var code = fileCode(pic.item.file);
-    if (code) { x.font = '500 20px ' + FONT.mono; x.globalAlpha = 0.7; x.fillText(code, 28, 194); x.globalAlpha = 1; }
+    x.fillText('Samatar Studios', 28, 166);
     return c;
   }
 
@@ -350,19 +348,17 @@
       src.forEach(function (shoot, s) {
         var bay = { title: shoot.title, pics: [] };
         shoot.pictures.forEach(function (item, j) {
-          add(item, { key: 'brands-' + (s + 1) + '-' + (j + 1), title: shoot.title + ', no. ' + (j + 1), poster: shoot.title, counter: (j + 1) + '/' + shoot.pictures.length, sub: 'brand shoot', bay: s });
+          add(item, { key: 'brands-' + (s + 1) + '-' + (j + 1), title: shoot.title + ', no. ' + (j + 1), name: shoot.title, poster: shoot.title, counter: (j + 1) + '/' + shoot.pictures.length, count: pad2(j + 1) + ' / ' + pad2(shoot.pictures.length), sub: 'brand shoot', bay: s });
           bay.pics.push(def.pics.length - 1);
         });
         def.bays.push(bay);
       });
-      def.sub = src.length + ' shoots, ' + def.pics.length + ' pictures';
     } else {
       src.forEach(function (item, i) {
-        var nn = pad2(i + 1), cnt = nn + '/' + pad2(src.length);
-        if (id === 'portraits') add(item, { key: 'portraits-' + nn, title: item.title, poster: item.title, counter: cnt, sub: 'portrait' });
-        else add(item, { key: 'travel-' + nn, title: item.title || 'Travel no. ' + nn, poster: item.title || 'travel no. ' + (i + 1), counter: cnt, sub: 'travel' });
+        var nn = pad2(i + 1), cnt = nn + '/' + pad2(src.length), count = nn + ' / ' + pad2(src.length);
+        if (id === 'portraits') add(item, { key: 'portraits-' + nn, title: item.title, name: item.title, poster: item.title, counter: cnt, count: count, sub: 'portrait' });
+        else add(item, { key: 'travel-' + nn, title: item.title || 'Travel no. ' + nn, name: item.title || '', poster: item.title || 'travel no. ' + (i + 1), counter: cnt, count: count, sub: 'travel' });
       });
-      def.sub = def.pics.length + ' pictures';
     }
     return def;
   }
@@ -407,7 +403,7 @@
       });
       hangs.push({ wall: wc, u: u, v: vc, poolOnly: true, poolR: [2.9, 2.75], lamps: [-0.75, 0.75] });
       var top = vc + bh / 2 + 0.56, bottom = vc - bh / 2;
-      titles.push({ wall: wc, u: u, v: vc + bh / 2 + 0.34, w: bw, text: bay.title, sub: bay.pics.length + ' pictures' });
+      titles.push({ wall: wc, u: u, v: vc + bh / 2 + 0.34, w: bw, text: bay.title });
       stops.push({ wall: wc, u: u, v: (top + bottom) / 2, w: bw, h: top - bottom, pics: bay.pics.slice(), mH: 0.2, mV: 0.46, drop: 0.16, title: bay.title });
     });
     return { W: W, D: D, hangs: hangs, stops: stops, titles: titles };
@@ -464,7 +460,6 @@
     var s = fitFont(x, '400', FONT.display, def.title, W - m * 2 + 10, 230, 80);
     x.fillText(def.title, m - s * 0.04, H * 0.63);
     x.fillRect(m, H * 0.72, W - m * 2, 3);
-    x.font = 'italic 400 34px ' + FONT.text; x.fillText(def.sub, m, H * 0.72 + 58);
     return tex(c);
   }
   function bayTitleCanvas(t) {
@@ -472,9 +467,8 @@
     x.clearRect(0, 0, W, H);
     x.fillStyle = '#f1e7d8'; x.textBaseline = 'alphabetic';
     var s = 56; x.font = '600 ' + s + 'px ' + FONT.text;
-    while (s > 26 && x.measureText(t.text).width + t.text.length * 7 > W * 0.7) { s -= 2; x.font = '600 ' + s + 'px ' + FONT.text; }
+    while (s > 26 && x.measureText(t.text).width + t.text.length * 7 > W * 0.98) { s -= 2; x.font = '600 ' + s + 'px ' + FONT.text; }
     spaced(x, t.text, 2, H * 0.72, 7, 'left');
-    x.font = 'italic 400 34px ' + FONT.text; x.globalAlpha = 0.75; x.textAlign = 'right'; x.fillText(t.sub, W - 2, H * 0.72);
     return tex(c);
   }
 
@@ -558,7 +552,7 @@
       var rm = keep(reflMaterial(emptyTex, 0.8, 2.6)); rm.uniforms.uFade.value = 0;
       var rq = new THREE.Mesh(unitPlane, rm); rq.scale.set(h.w, h.h, 1); rq.position.copy(wall.at(h.u, -h.v, 0.03)); rq.rotation.y = wall.theta; rq.renderOrder = 1; refl.add(rq);
       if (h.lamp) lamp(wall, h.u, h.v);
-      pic.grp = grp; pic.pm = pm; pic.rm = rm; pic.mm = pmat; pic.w = h.w; pic.h = h.h; pic.Wo = Wo; pic.Ho = Ho;
+      pic.grp = grp; pic.pm = pm; pic.rm = rm; pic.mm = pmat; pic.w = h.w; pic.h = h.h; pic.Wo = Wo; pic.Ho = Ho; pic.mat = st.mat;
       pic.center = world(wall.at(h.u, h.v, 0)); pic.normal = wall.n; pic.yaw = wall.theta; pic.fade = 0; pic.tex = null; pic.wall = h.wall;
     });
 
@@ -601,14 +595,14 @@
         pics.forEach(function (p) {
           var l = L * (p === focusPic ? 1 : 1 - 0.66 * fa) * (p === hot && !focusPic ? 1.09 : 1);
           p.mm.color.setScalar(l);
-          p.pm.uniforms.uLight.value = l; p.pm.uniforms.uFade.value = p.fade;
+          p.pm.uniforms.uLight.value = l; p.pm.uniforms.uFade.value = p.fade; p.pm.uniforms.uEven.value = p === focusPic ? fa : 0;
           p.rm.uniforms.uLight.value = l; p.rm.uniforms.uFade.value = p.fade;
         });
       },
       dispose: function () {
         room.dead = true;
         scene.remove(g);
-        pics.forEach(function (p) { if (p.tex && p.texOwn) p.tex.dispose(); p.tex = null; });
+        pics.forEach(function (p) { if (p.tex && p.texOwn) p.tex.dispose(); p.tex = null; if (p.big) p.big.dispose(); p.big = null; });
         trash.forEach(function (o) { if (o && o.dispose) o.dispose(); });
       }
     };
@@ -626,8 +620,11 @@
     return { p: p, yaw: s.yaw, pitch: Math.atan2(s.center.y - (s.drop || 0) - EYE, d) };
   }
   function focusPose(pic) {
-    var fw = 1 - ui.space.x / view.w, fh = 1 - ui.space.y / view.h;
-    var d = Math.max(0.8, fitDist(pic.Wo, pic.Ho, 0.14, 0.26, fw, fh));
+    var fw = 1 - ui.space.x / view.w, fh = 1 - ui.space.y / view.h, d, m;
+    /* on a phone the print itself fills the screen, with a strip of its mat around it */
+    if (view.phone) { m = Math.min(pic.mat * 0.6, 0.04); d = fitDist(pic.w, pic.h, m, m + 0.02, fw, fh); }
+    else d = fitDist(pic.Wo, pic.Ho, 0.14, 0.26, fw, fh);
+    d = Math.max(0.8, d);
     var p = pic.center.clone().addScaledVector(pic.normal, d);
     return { p: p, yaw: pic.yaw, pitch: 0 };
   }
@@ -635,34 +632,83 @@
   /* ───────── putting photos into frames ───────── */
   var loader = new THREE.TextureLoader();
   function printSource(pic) { var h = store.hung[pic.key]; return h ? h.url : (pic.item.src || ''); }
+  function cover(mat, t, pic) { coverUV(mat, t.image && t.image.width ? t.image.width / t.image.height : pic.w / pic.h, pic.w / pic.h); }
+  function showTex(pic, t) { pic.pm.uniforms.map.value = t; cover(pic.pm, t, pic); }
   function setPrint(room, pic, t, own, isPoster) {
     if (pic.tex && pic.texOwn && pic.tex !== t) pic.tex.dispose();
     pic.tex = t; pic.texOwn = own; pic.isPoster = !!isPoster;
-    pic.pm.uniforms.map.value = t; pic.rm.uniforms.map.value = t;
-    var tr = t.image && t.image.width ? t.image.width / t.image.height : pic.w / pic.h;
-    coverUV(pic.pm, tr, pic.w / pic.h); coverUV(pic.rm, tr, pic.w / pic.h);
+    pic.rm.uniforms.map.value = t; cover(pic.rm, t, pic);       // the floor always mirrors the room copy
+    if (pic.sharpOn) return;                                     // its sharp copy is up
+    showTex(pic, t);
     pic.fade = 0;
   }
-  function showPoster(room, pic) { setPrint(room, pic, tex(posterCanvas(pic, pic.w / pic.h)), true, true); }
+  function showPoster(room, pic) { pic.lite = false; setPrint(room, pic, tex(posterCanvas(pic, pic.w / pic.h)), true, true); }
   function loadPrint(room, pic) {
     var src = printSource(pic);
     if (pic.srcNow === src && pic.tex) return;
+    if (pic.srcNow !== src) dull(pic);
     pic.srcNow = src;
     if (!src) { showPoster(room, pic); return; }
     var small = view.small && !store.hung[pic.key] && pic.item.small ? pic.item.small : '';
     room.loading++; ui.loading();
     function done() { room.loading--; ui.loading(); }
-    function ok(t) {
-      done();
-      if (room.dead || pic.srcNow !== src) { t.dispose(); return; }
-      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
-      setPrint(room, pic, t, true, false);
+    function ok(lite) {
+      return function (t) {
+        done();
+        if (room.dead || pic.srcNow !== src) { t.dispose(); return; }
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
+        pic.lite = lite;
+        setPrint(room, pic, t, true, false);
+      };
     }
     function fail() { done(); if (!room.dead && pic.srcNow === src) showPoster(room, pic); }
-    if (small) loader.load(small, ok, undefined, function () { loader.load(src, ok, undefined, fail); });
-    else loader.load(src, ok, undefined, fail);
+    if (small) loader.load(small, ok(true), undefined, function () { loader.load(src, ok(false), undefined, fail); });
+    else loader.load(src, ok(false), undefined, fail);
   }
   function loadRoomPrints(room) { room.pics.forEach(function (p) { loadPrint(room, p); }); }
+
+  /* The frame you step up to gets the sharpest file there is: the large copy where the list has one,
+     otherwise, on a phone, the full photo in place of the light room copy.
+     `sharp` holds the few that are loaded; `up` the one or two that show theirs (the one in front, and the one you just left). */
+  var sharp = [], up = [];
+  function sharpSource(pic) {
+    if (store.hung[pic.key] || !pic.item.src) return '';
+    var lite = pic.lite == null ? !!(view.small && pic.item.small) : pic.lite;
+    return pic.item.large || (lite ? pic.item.src : '');
+  }
+  function sharpen(room, pic, then) {
+    var src = sharpSource(pic);
+    if (!src) { if (then) then(); return; }
+    if (pic.bigSrc === src) { if (then && pic.big) then(); return; }
+    pic.bigSrc = src;
+    loader.load(src, function (t) {
+      if (room.dead || pic.bigSrc !== src || pic.isPoster) { t.dispose(); return; }
+      t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
+      pic.big = t;
+      sharp.push(pic);
+      for (var i = 0; sharp.length > (view.small ? 3 : 5) && i < sharp.length;) { if (sharp[i] === S.focus || up.indexOf(sharp[i]) >= 0) i++; else dull(sharp[i]); }
+      if (then) then();
+    }, undefined, function () { if (pic.bigSrc === src) pic.bigSrc = null; });
+  }
+  function sharpUp(pic, on) {
+    on = !!(on && pic.big);
+    if (!!pic.sharpOn === on) return;
+    pic.sharpOn = on;
+    if (on) { showTex(pic, pic.big); if (!pic.tex) pic.fade = 0; } else if (pic.tex) showTex(pic, pic.tex);
+  }
+  function dull(pic) {
+    var i = sharp.indexOf(pic); if (i >= 0) sharp.splice(i, 1);
+    i = up.indexOf(pic); if (i >= 0) up.splice(i, 1);
+    sharpUp(pic, false);
+    pic.bigSrc = null;
+    if (pic.big) { pic.big.dispose(); pic.big = null; }
+  }
+  /* each frame: the picture in front shows its sharp copy as soon as it has one; the rest go back once you have stepped away */
+  function sharpTick() {
+    var f = S.focus;
+    if (f) { if (f.big && !f.sharpOn) { sharpUp(f, true); up.push(f); while (up.length > 2) sharpUp(up.shift(), false); } }
+    else if (up.length && S.focusAmt < 0.05) while (up.length) sharpUp(up.shift(), false);
+  }
 
   /* ───────── the street side, the front door and the red foyer ───────── */
   var RED_POOL = [[0, 'rgba(255,74,50,0.6)'], [0.5, 'rgba(130,16,8,0.26)'], [1, 'rgba(0,0,0,0)']];
@@ -783,8 +829,7 @@
       sx.shadowColor = pass[1]; sx.shadowBlur = pass[0]; sx.fillStyle = '#ff1c0c';
       sx.fillText('Samatar', sc.width / 2, 168); sx.fillText('Studios', sc.width / 2, 330);
     });
-    sx.shadowBlur = 0; sx.fillStyle = 'rgba(244,232,214,0.82)'; sx.font = 'italic 400 34px ' + FONT.text;
-    sx.fillText('portraits, brands, travel', sc.width / 2, 412);
+    sx.shadowBlur = 0;
     var signTex = tex(sc), sign = new THREE.Mesh(unitPlane, new THREE.MeshBasicMaterial({ map: signTex, transparent: true }));
     sign.scale.set(4.2, 2.19, 1); sign.position.set(0, 4.28, ENT.T + 0.02); sign.renderOrder = 3; g.add(sign);
     /* a stone surround and a step, so the door belongs to a building */
@@ -859,8 +904,11 @@
   function copyPose(a) { return { p: a.p.clone(), yaw: a.yaw, pitch: a.pitch }; }
   function setMode(m) { S.mode = m; ui.mode(); }
 
-  /* a rail is a camera move through key poses; key times follow the distance walked */
-  function startRail(keys, speed, minDur, done) {
+  /* a rail is a camera move through key poses; key times follow the distance walked.
+     opt.ease shapes the pace (default: ease in and out); opt.veilAt is how far along the screen starts to go dark. */
+  function easeAway(t) { t = clamp(t, 0, 1); return 1.5 * t * t - 0.5 * t * t * t; }      // starts from rest, ends at walking pace
+  function easeArrive(t) { t = clamp(t, 0, 1); return 1.5 * t - 0.5 * t * t * t; }       // starts at walking pace, comes to rest
+  function startRail(keys, speed, minDur, done, opt) {
     var len = [0], total = 0, i;
     for (i = 1; i < keys.length; i++) {
       total += Math.max(0.6, keys[i].p.distanceTo(keys[i - 1].p)) + Math.abs(angDiff(keys[i - 1].yaw, keys[i].yaw)) * 1.1 + (keys[i].wait || 0);
@@ -869,7 +917,8 @@
     keys.forEach(function (k, j) { k.t = len[j] / total; });
     S.rail = {
       keys: keys, curve: new THREE.CatmullRomCurve3(keys.map(function (k) { return k.p; }), false, 'centripetal'),
-      dur: REDUCED ? 0.01 : Math.max(minDur, isFinite(total) ? total / speed : minDur), t: 0, done: done, hurry: 1
+      dur: REDUCED ? 0.01 : Math.max(minDur, isFinite(total) ? total / speed : minDur), t: 0, done: done, hurry: 1,
+      ease: (opt && opt.ease) || easeIO, veilAt: opt && opt.veilAt
     };
     if (REDUCED) ui.blink();
   }
@@ -900,14 +949,20 @@
   function closeRoom() {
     var room = S.room; if (!room) return;
     foyer.doors[room.idx].glow.visible = true;
-    room.dispose(); S.room = null; S.focus = S.focusPic = null; S.focusAmt = 0;
+    room.dispose(); S.room = null; S.focus = S.focusPic = null; S.focusAmt = 0; sharp.length = 0; up.length = 0;
     ui.panel(null);
   }
 
-  function walkIn(idx) {
+  /* through: you come straight out of the room before, so the walk starts in this room's doorway, already moving */
+  function walkIn(idx, through) {
     var xk = FOY.doorX[idx], room = openRoom(idx);
-    foyer.doors.forEach(function (d, k) { d.target = k === idx ? Math.PI / 2 : 0; });
+    foyer.doors.forEach(function (d, k) { d.target = k === idx ? Math.PI / 2 : 0; if (through) d.angle = d.target; });
     setMode('entering');
+    if (through) {
+      pose = { p: room.origin.clone().add(V(0, EYE, 0.3)), yaw: 0, pitch: 0 }; gait.last.copy(pose.p);
+      startRail([copyPose(pose), { p: room.inside.p.clone(), yaw: 0, pitch: room.inside.pitch, wait: 1.6 }, copyPose(room.poses[0])], 3.6, 3.6, function () { setMode('room'); }, { ease: easeArrive });
+      return;
+    }
     startRail([
       copyPose(pose),
       { p: V(xk, EYE, -FOY.D + 2.9), yaw: 0, pitch: 0.03 },
@@ -922,8 +977,12 @@
     var room = S.room; if (!room) { if (then) then(); return; }
     unfocus();
     var idx = room.idx, xk = FOY.doorX[idx], keys = [copyPose(pose)], lz = pose.p.z - room.origin.z, lx = pose.p.x - room.origin.x;
-    if (lz < -5.8) keys.push({ p: V(room.origin.x + (lx >= 0 ? 2.9 : -2.9), EYE, room.origin.z - 6.2), yaw: 0, pitch: 0 });   // round the title wall
-    keys.push({ p: room.inside.p.clone(), yaw: 0, pitch: 0 }, copyPose(room.threshold), { p: V(xk, EYE, -FOY.D + 1.4), yaw: 0, pitch: 0.03 }, foyerPose(idx));
+    /* looking at the door already: walk on out through it and turn round in the foyer. Otherwise back out, eyes on the room. */
+    var ahead = Math.abs(angDiff(pose.yaw, Math.PI)) < 1.1, y = ahead ? Math.PI : 0, end = foyerPose(idx);
+    if (lz < -5.8) keys.push({ p: V(room.origin.x + (lx >= 0 ? 2.9 : -2.9), EYE, room.origin.z - 6.2), yaw: y, pitch: 0 });   // round the title wall
+    keys.push({ p: room.inside.p.clone(), yaw: y, pitch: 0 }, { p: room.threshold.p.clone(), yaw: y, pitch: 0 }, { p: V(xk, EYE, -FOY.D + 1.4), yaw: y, pitch: 0.03 });
+    if (ahead) keys.push({ p: V((xk + end.p.x) / 2, EYE, (-FOY.D + 1.4 + end.p.z) / 2), yaw: xk > 0 ? Math.PI / 2 : -Math.PI / 2, pitch: 0.03 });   // the turn goes by the middle of the foyer, not the near wall
+    keys.push(end);
     S.sel = idx;
     setMode('leaving');
     startRail(keys, 3.6, 2.6, function () {
@@ -953,7 +1012,36 @@
     if (S.mode === 'intro') enterGallery();
     else if (S.room) walkOut();
   }
-  function nextRoom() { if (S.room) { var n = (S.room.idx + 1) % 3; walkOut(function () { walkIn(n); }); } }
+  /* At the end of a room you stand facing its door. Next room: walk straight on through it;
+     the screen goes dark in the doorway and you come out walking into the next room. */
+  function nextRoom() {
+    var room = S.room;
+    if (!room || S.rail || S.busy) return;
+    var n = (room.idx + 1) % 3, o = room.origin, veil = $('veil');
+    unfocus();
+    setMode('through');
+    startRail([copyPose(pose), { p: V(o.x, EYE, o.z - 2.0), yaw: Math.PI, pitch: 0 }, { p: V(o.x, EYE, o.z - 0.2), yaw: Math.PI, pitch: 0 }], 2.2, 1.7, function () {
+      var since = performance.now() - (S.veilT || 0), lift = function () { veil.classList.remove('on'); };
+      veil.classList.add('on'); S.busy = true;
+      setTimeout(function () {                                   // only once the screen is fully dark
+        S.busy = false;
+        try { foyer.doors.forEach(function (d) { d.angle = d.target = 0; }); closeRoom(); walkIn(n, true); }
+        finally { requestAnimationFrame(function () { requestAnimationFrame(lift); }); setTimeout(lift, 500); }
+      }, REDUCED ? 30 : clamp(300 - since, 40, 300));
+    }, { ease: easeAway, veilAt: 0.8 });
+  }
+  /* the name top left: back out to the front door */
+  function goStreet() {
+    if (S.rail || S.busy || S.mode === 'intro') return;
+    unfocus();
+    ui.cut(function () {
+      foyer.doors.forEach(function (d) { d.angle = d.target = 0; });
+      closeRoom();
+      foyer.ent.angle = foyer.ent.target = 0;
+      pose = copyPose(introPose()); gait.last.copy(pose.p);
+      setMode('intro'); setHash('');
+    });
+  }
 
   function roomPose(room, sc) {
     var n = room.poses.length, i = clamp(Math.floor(sc), 0, n - 2), f = clamp(sc - i, 0, 1);
@@ -965,6 +1053,11 @@
     S.focus = S.focusPic = pic;
     if (pic.stop != null) S.target = pic.stop;
     ui.panel(pic);
+    var room = S.room, i = room.pics.indexOf(pic);
+    sharpen(room, pic, function () {            // then the two beside it, so stepping on stays sharp
+      if (S.focus !== pic) return;
+      [i + 1, i - 1].forEach(function (j) { if (room.pics[j]) sharpen(room, room.pics[j]); });
+    });
   }
   function unfocus() { if (!S.focus) return; S.focus = null; ui.panel(null); }
   function stepFocus(dir) {
@@ -995,7 +1088,8 @@
     if (S.rail) {
       var r = S.rail; r.hurry = damp(r.hurry, 1, 1.2, dt);
       r.t += dt / r.dur * r.hurry;
-      sampleRail(r, easeIO(Math.min(1, r.t)));
+      sampleRail(r, r.ease(Math.min(1, r.t)));
+      if (r.veilAt && !r.veiled && r.t >= r.veilAt) { r.veiled = true; S.veilT = now; $('veil').classList.add('on'); }
       if (r.t >= 1) { S.rail = null; if (r.done) r.done(); }
     } else if (S.mode === 'intro' || S.mode === 'foyer') {
       var tp = S.mode === 'intro' ? introPose() : foyerPose(S.sel);
@@ -1013,8 +1107,9 @@
 
     S.focusAmt = damp(S.focusAmt, S.focus ? 1 : 0, 4.5, dt);
     if (!S.focus && S.focusAmt < 0.01) S.focusPic = null;
+    sharpTick();
     if (room) {
-      var lit = S.mode === 'leaving' ? 0.25 : (S.mode === 'entering' && S.rail && S.rail.t < 0.3) ? 0 : 1;
+      var lit = S.mode === 'leaving' || S.mode === 'through' ? 0.25 : (S.mode === 'entering' && S.rail && S.rail.t < 0.3) ? 0 : 1;
       room.light = damp(room.light, lit, 1.5, dt);
       room.pics.forEach(function (p) { if (p.tex && p.fade < 1) p.fade = Math.min(1, p.fade + dt * 1.5); });
       room.setLight(0.14 + 0.86 * smooth(room.light), S.focusPic, smooth(S.focusAmt), hover.pic);
@@ -1050,21 +1145,30 @@
 
     if (hover.dirty) { hover.dirty = false; doHover(); }
     renderer.render(scene, camera);
+
+    /* a phone draws at its full sharpness; one that cannot keep up at that goes back to the lighter picture */
+    if (view.sharp && raw < 0.25 && S.mode === 'room' && room && !room.loading && !S.rail) {
+      view.lag = fps.v < 38 ? (view.lag || 0) + raw : Math.max(0, (view.lag || 0) - raw * 0.5);
+      if (view.lag > 4) { view.slow = true; layout(true); }
+    }
   }
 
   /* ───────── size ───────── */
-  function layout() {
+  function layout(force) {
     var w = stage.clientWidth || window.innerWidth || 0, h = stage.clientHeight || window.innerHeight || 0;
     /* a page that is loaded out of sight has no size yet: work with a stand-in until the real one arrives */
     if (w < 16 || h < 16) { if (view.w >= 16) return; w = 1280; h = 720; }
-    if (w === view.w && h === view.h && view.dpr === (window.devicePixelRatio || 1)) return;
+    if (force !== true && w === view.w && h === view.h && view.dpr === (window.devicePixelRatio || 1)) return;
     view.dpr = window.devicePixelRatio || 1;
     view.w = w; view.h = h; view.aspect = w / h;
     view.vfov = view.aspect >= 1 ? 50 : lerp(64, 50, clamp((view.aspect - 0.5) / 0.5, 0, 1));
     view.tanV = Math.tan(view.vfov * Math.PI / 360); view.tanH = view.tanV * view.aspect;
     view.narrow = 4.4 / view.tanH > 7.3;
     view.small = Math.min(w, h) < 560;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    view.phone = w < 760;                                  // the same line the page's styles draw
+    /* phones have the densest screens and the smallest pictures: let them draw every pixel they have, up to 3× */
+    view.sharp = view.small && !view.slow && view.dpr > 2;
+    renderer.setPixelRatio(Math.min(view.dpr, view.sharp ? 3 : 2));
     renderer.setSize(w, h, false);
     camera.fov = view.vfov; camera.aspect = view.aspect; camera.updateProjectionMatrix();
     document.body.classList.toggle('narrow', view.narrow);
@@ -1197,8 +1301,6 @@
       $('foyerUi').hidden = m !== 'foyer' || !!S.room;
       $('roomUi').hidden = !inRoom;
       $('foyerHint').textContent = view.narrow ? 'Swipe to look, tap a door' : 'Choose a door';
-      var cur = S.room ? S.room.idx : -1;
-      [].forEach.call(document.querySelectorAll('#nav [data-room]'), function (b) { b.setAttribute('aria-current', String(+b.getAttribute('data-room') === cur && (inRoom || m === 'entering'))); });
       if (inRoom) { ui.ticks(); ui.caption(); setHash(S.room.id); }
       else if (m === 'foyer') setHash('foyer');
       ui.sel(); ui.tools();
@@ -1231,38 +1333,19 @@
       [].forEach.call($('ticks').children, function (b, k) { b.setAttribute('aria-current', String(k === i)); });
     },
 
-    /* the card for one picture */
+    /* the card for one picture: who it is, its number, the room. Nothing else. */
     panel: function (pic) {
       var p = $('panel');
       if (!pic) { p.hidden = true; ui.space.x = ui.space.y = 0; document.body.classList.remove('focused'); return; }
-      var room = S.room, code = fileCode(pic.item.file), body = $('panelBody');
-      body.textContent = '';
-      body.appendChild(el('p', 'eyebrow', room.id + ' · ' + pic.counter.replace('/', ' of ')));
-      body.appendChild(el('h2', '', pic.bay != null ? room.def.bays[pic.bay].title : pic.title));
-      var dl = el('dl');
-      function row(k, v) { var d = el('div'); d.appendChild(el('dt', '', k)); d.appendChild(el('dd', '', v)); dl.appendChild(d); }
-      row('Room', cap(room.id));
-      if (pic.bay != null) row('Shoot', room.def.bays[pic.bay].title + ', picture ' + pic.counter.replace('/', ' of '));
-      if (pic.item.place) row('Place', pic.item.place);
-      if (pic.item.year) row('Year', String(pic.item.year));
-      if (code) row('Camera file', code);
-      row('Photograph', DATA.studio.name);
-      body.appendChild(dl);
+      var room = S.room, body = $('panelBody'), num = $('panelCount'), more = [pic.item.place, pic.item.year].filter(Boolean).join(', ');
+      body.textContent = ''; num.textContent = '';
+      if (pic.name) body.appendChild(el('p', 'eyebrow', room.id));          // a travel picture has no name: the room is its title
+      body.appendChild(el('h2', '', pic.name || cap(room.id)));
+      if (more) body.appendChild(el('p', 'note', more));
       if (pic.item.note) body.appendChild(el('p', 'note', pic.item.note));
-      if (pic.isPoster) body.appendChild(el('p', 'note', 'The photo for this frame is not hung yet.'));
-
-      var ask = el('button', 'btn primary', 'Enquire about this picture'); ask.type = 'button';
-      var box = el('div', 'enquire'); box.hidden = true;
-      box.appendChild(el('p', 'small', 'Write to'));
-      var line = el('p', 'copyline'); line.appendChild(el('span', 'sel', DATA.studio.email));
-      var cp = el('button', 'btn ghost', 'Copy address'); cp.type = 'button';
-      cp.addEventListener('click', function () { copyText(DATA.studio.email, cp); });
-      line.appendChild(cp); box.appendChild(line);
-      box.appendChild(el('p', 'small', 'and mention'));
-      box.appendChild(el('p', 'sel quote', cap(room.id) + ': ' + pic.title + (code ? ' (' + code + ')' : '')));
-      ask.addEventListener('click', function () { box.hidden = !box.hidden; ask.setAttribute('aria-expanded', String(!box.hidden)); ui.measure(); });
-      body.appendChild(ask); body.appendChild(box);
       if (store.can) body.appendChild(store.tools(pic));
+      if (pic.name) num.appendChild(el('span', 'proom', room.id + ' · '));   // on a phone the room sits in front of the number
+      num.appendChild(document.createTextNode(pic.count));
 
       p.hidden = false; document.body.classList.add('focused');
       p.scrollTop = 0;
@@ -1273,7 +1356,7 @@
       var p = $('panel');
       if (!p || p.hidden) { ui.space.x = ui.space.y = 0; return; }
       var r = p.getBoundingClientRect();
-      if (view.w < 760) { ui.space.x = 0; ui.space.y = Math.min(r.height, view.h * 0.6); }
+      if (view.phone) { ui.space.x = 0; ui.space.y = Math.min(r.height, view.h * 0.4); }
       else { ui.space.x = Math.min(r.right + 6, view.w * 0.5); ui.space.y = 0; }
     },
 
@@ -1298,7 +1381,7 @@
   };
 
   function setHash(name) {
-    try { if (location.hash.replace('#', '') !== name) history.replaceState(null, '', '#' + name); } catch (e) {}
+    try { if (location.hash.replace('#', '') !== name) history.replaceState(null, '', name ? '#' + name : location.pathname + location.search); } catch (e) {}
   }
   function route() {
     var name = (location.hash || '').replace('#', ''), idx = ROOM_IDS.indexOf(name);
@@ -1310,17 +1393,18 @@
   function toStage() { try { stage.focus({ preventScroll: true }); } catch (e) {} }
   function bindUi() {
     function act(id, fn) { $(id).addEventListener('click', function () { fn(); toStage(); }); }
-    act('enter', enterGallery); act('home', goFoyer); act('back', goFoyer); act('toFoyer', goFoyer); act('nextRoom', nextRoom);
+    act('enter', enterGallery); act('home', goStreet); act('back', goFoyer); act('toFoyer', goFoyer); act('nextRoom', nextRoom);
     [].forEach.call(document.querySelectorAll('[data-room]'), function (b) { b.addEventListener('click', function () { goRoom(+b.getAttribute('data-room')); toStage(); }); });
     act('panelClose', unfocus);
     $('prev').addEventListener('click', function () { stepFocus(-1); });
     $('next').addEventListener('click', function () { stepFocus(1); });
     $('contactBtn').addEventListener('click', function () { $('contact').hidden = false; });
     [].forEach.call(document.querySelectorAll('[data-close]'), function (b) { b.addEventListener('click', function () { $(b.getAttribute('data-close')).hidden = true; toStage(); }); });
-    $('mail').textContent = DATA.studio.email;
+    $('mail').textContent = DATA.studio.email; $('mail').href = 'mailto:' + DATA.studio.email;
     $('mailCopy').addEventListener('click', function () { copyText(DATA.studio.email, $('mailCopy')); });
-    $('insta').textContent = '@' + DATA.studio.instagram; $('insta').href = 'https://instagram.com/' + DATA.studio.instagram;
-    $('site').textContent = DATA.studio.site.replace(/^https?:\/\/(www\.)?/, ''); $('site').href = DATA.studio.site;
+    $('instaName').textContent = DATA.studio.instagram;
+    $('insta').href = 'https://instagram.com/' + DATA.studio.instagram;
+    $('insta').setAttribute('aria-label', 'Instagram: @' + DATA.studio.instagram);
     $('addBtn').addEventListener('click', function () { store.open(); });
     window.addEventListener('hashchange', route);
   }
@@ -1521,13 +1605,20 @@
     requestAnimationFrame(tick);
   }
   window.__gallery = {
-    state: function () { return { mode: S.mode, room: S.room && S.room.id, scroll: S.scroll, target: S.target, focus: S.focus && S.focus.key, rail: !!S.rail, loading: S.room ? S.room.loading : 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, fps: Math.round(fps.v) }; },
+    state: function () { return { mode: S.mode, room: S.room && S.room.id, scroll: S.scroll, target: S.target, focus: S.focus && S.focus.key, rail: !!S.rail, busy: S.busy, loading: S.room ? S.room.loading : 0, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, fps: Math.round(fps.v), px: renderer.getPixelRatio(), sharp: sharp.map(function (p) { return p.key + ':' + (p.big && p.big.image ? p.big.image.width : 0) + (p.sharpOn ? '*' : ''); }) }; },
     skip: function () { if (S.rail) S.rail.t = 0.9999; },
-    room: goRoom, enter: enterGallery, foyer: goFoyer,
+    room: goRoom, enter: enterGallery, foyer: goFoyer, street: goStreet, next: nextRoom,
     stop: function (i) { unfocus(); S.target = S.scroll = i; S.lastInput = performance.now(); if (S.room && i === Math.round(i)) pose = copyPose(S.room.poses[i]); },
     pose: function () { return [pose.p.x, pose.p.y, pose.p.z, pose.yaw, pose.pitch].map(function (n) { return +n.toFixed(2); }); },
     focus: function (i) { if (S.room) focusOn(S.room.pics[i]); },
-    unfocus: unfocus
+    unfocus: unfocus,
+    /* where the print you stepped up to sits on the screen: left, top, right, bottom */
+    rect: function () {
+      var p = S.focus; if (!p) return null;
+      var ru = V(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
+      var a = p.center.clone().addScaledVector(ru, -p.w / 2).add(V(0, p.h / 2, 0)).project(camera), b = p.center.clone().addScaledVector(ru, p.w / 2).add(V(0, -p.h / 2, 0)).project(camera);
+      return [(a.x + 1) / 2 * view.w, (1 - a.y) / 2 * view.h, (b.x + 1) / 2 * view.w, (1 - b.y) / 2 * view.h].map(Math.round);
+    }
   };
   var fonts = document.fonts && document.fonts.load ? Promise.all([
     document.fonts.load('400 80px Shrikhand'), document.fonts.load('600 24px Bitter'), document.fonts.load('italic 400 24px Bitter'),

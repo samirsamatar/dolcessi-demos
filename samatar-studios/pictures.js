@@ -14,9 +14,11 @@
   var rooms = { portraits: [], brands: [], travel: [] };
   /* a lighter copy for phones sits beside each photo in these folders: p01.jpg and p01-s.jpg */
   function lite(src) { return /^photos\/(portraits\/p\d\d|brands\/b\d-\d|travel\/t\d\d)\.jpg$/.test(src || '') ? src.replace('.jpg', '-s.jpg') : ''; }
-  function P(title, file, src, ratio) { rooms.portraits.push({ title: title, file: file, src: src || '', small: lite(src), ratio: ratio || 2 / 3 }); }
+  /* and a large copy for the moment you step up to one picture: p01-l.jpg, b1-1-l.jpg (travel has none yet) */
+  function big(src) { return /^photos\/(portraits\/p\d\d|brands\/b\d-\d)\.jpg$/.test(src || '') ? src.replace('.jpg', '-l.jpg') : ''; }
+  function P(title, file, src, ratio) { rooms.portraits.push({ title: title, file: file, src: src || '', small: lite(src), large: big(src), ratio: ratio || 2 / 3 }); }
   function B(shoot, list) {
-    rooms.brands.push({ title: shoot, pictures: list.map(function (p) { return { file: p[0], src: p[1] || '', small: lite(p[1]), ratio: p[2] || 2 / 3 }; }) });
+    rooms.brands.push({ title: shoot, pictures: list.map(function (p) { return { file: p[0], src: p[1] || '', small: lite(p[1]), large: big(p[1]), ratio: p[2] || 2 / 3 }; }) });
   }
   function T(file, src, ratio) { rooms.travel.push({ title: '', file: file, src: src || '', small: lite(src), ratio: ratio || 2 / 3 }); }
 
@@ -76,8 +78,7 @@
     studio: {
       name: 'Samatar Studios',
       email: 'info@samatarstudios.com',
-      instagram: 'n.samatar',
-      site: 'https://www.samatarstudios.com'
+      instagram: 'n.samatar'
     },
     rooms: rooms
   };
